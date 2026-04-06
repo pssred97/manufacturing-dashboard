@@ -1,0 +1,942 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>제조비용 대시보드</title>
+  <script src="https://cdn.jsdelivr.net/npm/xlsx/dist/xlsx.full.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/chartjs-plugin-datalabels@2"></script>
+  <style>
+    :root {
+      --bg: #f8fafc;
+      --card: #ffffff;
+      --text: #0f172a;
+      --muted: #64748b;
+      --line: #e2e8f0;
+      --blue: #2563eb;
+      --green: #10b981;
+      --orange: #f59e0b;
+      --red: #ef4444;
+      --shadow: 0 1px 3px rgba(15, 23, 42, 0.08), 0 8px 24px rgba(15, 23, 42, 0.04);
+      --radius: 18px;
+    }
+    * { box-sizing: border-box; }
+    body { margin: 0; font-family: "Segoe UI", "Malgun Gothic", Arial, sans-serif; background: var(--bg); color: var(--text); }
+    .wrap { max-width: 1440px; margin: 0 auto; padding: 24px; }
+    .header h1 { margin: 0; font-size: 32px; }
+    .header p { margin: 8px 0 0; color: var(--muted); }
+    .card { background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); box-shadow: var(--shadow); }
+    .upload-card { margin-top: 20px; padding: 20px; display: flex; gap: 16px; align-items: center; justify-content: space-between; flex-wrap: wrap; }
+    .upload-meta { min-width: 280px; }
+    .upload-meta .label { font-size: 13px; color: var(--muted); }
+    .upload-meta .filename { margin-top: 6px; font-weight: 600; }
+    .upload-meta .desc { margin-top: 6px; font-size: 12px; color: var(--muted); }
+    .error { margin-top: 10px; color: var(--red); font-size: 14px; }
+    input[type="file"] { padding: 10px; border: 1px solid var(--line); border-radius: 12px; background: #fff; }
+    .empty { margin-top: 20px; padding: 56px 20px; text-align: center; color: var(--muted); }
+    .section { margin-top: 20px; }
+    .grid-4, .grid-3, .grid-2, .grid-1 { display: grid; gap: 20px; }
+    .grid-4 { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+    .grid-3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+    .grid-2 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .grid-1 { grid-template-columns: 1fr; }
+    .metric { padding: 20px; }
+    .metric .title { font-size: 13px; color: var(--muted); }
+    .metric .value { margin-top: 8px; font-size: 30px; font-weight: 700; }
+    .metric .sub { margin-top: 6px; font-size: 12px; color: var(--muted); }
+    .panel { padding: 18px 18px 14px; min-height: 150px; }
+    .panel h3 { margin: 0 0 16px; font-size: 22px; }
+    .panel canvas { width: 100% !important; height: 320px !important; }
+    .panel.small canvas { height: 280px !important; }
+    .span-2 { grid-column: span 2; }
+    .toolbar { display: flex; gap: 12px; align-items: center; justify-content: space-between; flex-wrap: wrap; margin-bottom: 10px; }
+    .btn-group { display: flex; gap: 8px; flex-wrap: wrap; }
+    .btn { padding: 9px 14px; border-radius: 12px; border: 1px solid var(--line); background: #fff; cursor: pointer; font-size: 14px; }
+    .btn.active { background: var(--blue); color: white; border-color: var(--blue); }
+    .btn:disabled { opacity: 0.5; cursor: not-allowed; }
+    select { min-width: 140px; padding: 10px 12px; border-radius: 12px; border: 1px solid var(--line); background: #fff; font-size: 14px; }
+    table { width: 100%; border-collapse: collapse; font-size: 14px; }
+    th, td { padding: 10px 12px; border-bottom: 1px solid var(--line); vertical-align: middle; }
+    th { color: var(--muted); font-weight: 600; background: #fff; }
+    td.right, th.right { text-align: right; }
+    td.left, th.left { text-align: left; }
+    .scroll-x { overflow-x: auto; }
+    .scroll-y { overflow: auto; max-height: 520px; }
+    .sticky-head thead th { position: sticky; top: 0; z-index: 1; background: white; }
+    .hint { margin-top: 8px; font-size: 12px; color: var(--muted); }
+
+    .year-check-group { display:flex; gap:10px; flex-wrap:wrap; align-items:center; }
+    .year-check-item { display:inline-flex; align-items:center; gap:6px; padding:8px 12px; border:1px solid var(--line); border-radius:12px; background:#fff; font-size:14px; }
+    .year-check-item input { margin:0; }
+
+    .hidden { display: none !important; }
+    @media (max-width: 1200px) {
+      .grid-4 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+      .grid-3 { grid-template-columns: 1fr; }
+      .grid-2 { grid-template-columns: 1fr; }
+      .span-2 { grid-column: span 1; }
+    }
+    @media (max-width: 720px) {
+      .wrap { padding: 14px; }
+      .grid-4 { grid-template-columns: 1fr; }
+      .header h1 { font-size: 26px; }
+    }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <div class="header">
+      <h1>제조비용 대시보드</h1>
+      <p>엑셀 원천데이터를 업로드하면 자동으로 집계와 차트가 갱신됩니다.</p>
+    </div>
+
+    <div class="card upload-card">
+      <div class="upload-meta">
+        <div class="label">데이터 소스</div>
+        <div class="filename" id="fileName">구글 시트의 일반 공유 링크(/d/.../edit 형식)를 기준으로 데이터를 불러옵니다. 게시된 CSV 링크보다 이 방식이 로컬 HTML에서 더 안정적입니다.</div>
+        <div class="desc">기본 연결 주소: https://docs.google.com/spreadsheets/d/1POURKyEfgxmx3Sdg5F5VDKJhBhcXpeKg-yhcuX6yKy0/edit?gid=0#gid=0</div>
+        <div class="error" id="errorBox"></div>
+      </div>
+      <div style="display:flex; gap:10px; flex-wrap:wrap; align-items:center;">
+        <input type="text" id="sheetUrlInput" value="https://docs.google.com/spreadsheets/d/1POURKyEfgxmx3Sdg5F5VDKJhBhcXpeKg-yhcuX6yKy0/edit?gid=0#gid=0" style="min-width:760px; max-width:100%; padding:10px 12px; border:1px solid var(--line); border-radius:12px;" />
+        <button id="loadSheetBtn" class="btn">구글 시트 불러오기</button>
+        <button id="exportBtn" class="btn" disabled>Export Excel</button>
+      </div>
+    </div>
+
+    <div class="card upload-card hidden" id="globalYearFilterCard">
+      <div class="upload-meta">
+        <div class="label">전체 대시보드 년도 필터</div>
+        <div class="desc">원하는 년도를 체크해서 전체 KPI, 표, 차트를 해당 년도 기준으로 볼 수 있습니다. 선택이 없으면 전체 년도로 표시됩니다.</div>
+      </div>
+      <div id="globalYearCheckboxes" style="display:flex; gap:14px; flex-wrap:wrap; align-items:center;"></div>
+    </div>
+
+    <div id="emptyState" class="card empty section">
+      엑셀 파일을 업로드하면 아래 대시보드가 자동으로 생성됩니다.
+    </div>
+
+    <div id="dashboard" class="hidden">
+      <div class="grid-4 section" id="metricGrid"></div>
+
+      <div class="grid-3 section">
+        <div class="card panel small">
+          <h3>전체 비용 구성</h3>
+          <canvas id="pieChart"></canvas>
+        </div>
+        <div class="card panel span-2">
+          <h3>개조/신규 업체별 사용 금액</h3>
+          <canvas id="prodAmountChart"></canvas>
+        </div>
+      </div>
+
+      <div class="grid-2 section">
+        <div class="card panel">
+          <h3>개조/신규 업체별 금액 및 건수</h3>
+          <canvas id="prodQtyChart"></canvas>
+        </div>
+        <div class="card panel">
+          <h3>스페어 업체별 사용 금액</h3>
+          <canvas id="spareAmountChart"></canvas>
+        </div>
+      </div>
+
+      <div class="grid-2 section">
+        <div class="card panel">
+          <h3>개조 업체별 요약</h3>
+          <div class="scroll-x"><table id="modTable"></table></div>
+        </div>
+        <div class="card panel">
+          <h3>신규 업체별 요약</h3>
+          <div class="scroll-x"><table id="newTable"></table></div>
+        </div>
+      </div>
+
+      <div class="grid-1 section">
+        <div class="card panel">
+          <h3>업체별 전체 사용 금액 요약</h3>
+          <div class="scroll-x"><table id="combinedTable"></table></div>
+        </div>
+      </div>
+
+      <div class="grid-3 section">
+        <div class="card panel span-2">
+          <h3>개조/신규 업체별 상세 요약</h3>
+          <div class="scroll-x"><table id="detailTable"></table></div>
+        </div>
+        <div class="card panel">
+          <h3>스페어 업체별 요약</h3>
+          <div class="scroll-x"><table id="spareTable"></table></div>
+        </div>
+      </div>
+
+      <div class="grid-1 section">
+        <div class="card panel">
+          <div class="toolbar">
+            <h3 style="margin:0;">업체별 월별 구매 비용</h3>
+            <div style="display:flex; gap:12px; flex-wrap:wrap; align-items:center;">
+              <div class="btn-group" id="typeButtons"></div>
+              <select id="vendorSelect"></select>
+            </div>
+          </div>
+          <canvas id="monthlyVendorChart"></canvas>
+          <div class="hint">상단의 전체 대시보드 년도 필터가 모든 표와 차트에 공통 적용됩니다. 여기서는 개조·신규·스페어 토글과 업체 선택으로 월별 구매 추이를 세부적으로 확인할 수 있습니다.</div>
+        </div>
+
+        <div class="card panel">
+          <h3>월별 합계 추이</h3>
+          <canvas id="monthlyTotalChart"></canvas>
+        </div>
+
+        <div class="card panel">
+          <h3>전체 업체 월별 구매 비용 매트릭스</h3>
+          <div class="scroll-y sticky-head scroll-x">
+            <table id="matrixTable"></table>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const state = { rows: [], selectedYears: [], monthlyType: '전체', selectedVendor: '전체', charts: {} };
+    const COLORS = ['#2563eb', '#10b981', '#f59e0b', '#8b5cf6', '#ef4444', '#06b6d4', '#84cc16', '#f97316', '#14b8a6', '#a855f7'];
+    const TYPE_OPTIONS = ['전체', '개조', '신규', '스페어'];
+
+    const loadSheetBtn = document.getElementById('loadSheetBtn');
+    const sheetUrlInput = document.getElementById('sheetUrlInput');
+    const exportBtn = document.getElementById('exportBtn');
+    const fileName = document.getElementById('fileName');
+    const errorBox = document.getElementById('errorBox');
+    const emptyState = document.getElementById('emptyState');
+    const dashboard = document.getElementById('dashboard');
+    const metricGrid = document.getElementById('metricGrid');
+    const typeButtons = document.getElementById('typeButtons');
+    const vendorSelect = document.getElementById('vendorSelect');
+    const globalYearFilterCard = document.getElementById('globalYearFilterCard');
+    const globalYearCheckboxes = document.getElementById('globalYearCheckboxes');
+
+    function moneyFmt(value) { return '₩' + Math.round(Number(value || 0)).toLocaleString('ko-KR'); }
+    function percentFmt(value) { return Number(value || 0).toFixed(1) + '%'; }
+
+    function buildGoogleSheetQueryUrl(url) {
+      const raw = String(url || '').trim();
+      if (!raw) throw new Error('구글 시트 링크가 비어 있습니다.');
+
+      const gidMatch = raw.match(/[?#&]gid=(\d+)/);
+      const gid = gidMatch ? gidMatch[1] : '0';
+
+      if (raw.includes('/spreadsheets/d/e/')) {
+        throw new Error('게시된 CSV 링크 대신 일반 구글 시트 공유 링크(/d/.../edit)를 사용해주세요.');
+      }
+
+      const match = raw.match(/\/spreadsheets\/d\/([a-zA-Z0-9-_]+)/);
+      if (!match) throw new Error('구글 시트 문서 ID를 찾을 수 없습니다.');
+      return `https://docs.google.com/spreadsheets/d/${match[1]}/gviz/tq?gid=${gid}&tqx=out:json`;
+    }
+
+    function convertGvizToJson(gviz) {
+      if (!gviz || !gviz.table) throw new Error('구글 시트 응답 형식이 올바르지 않습니다.');
+      const labels = gviz.table.cols.map((col, index) => col.label || col.id || `COL_${index + 1}`);
+      return gviz.table.rows.map((row) => {
+        const out = {};
+        labels.forEach((label, idx) => {
+          const cell = row.c && row.c[idx] ? row.c[idx] : null;
+          out[label] = cell ? (cell.f ?? cell.v ?? '') : '';
+        });
+        return out;
+      });
+    }
+
+    function loadGoogleSheetJsonp(url) {
+      return new Promise((resolve, reject) => {
+        const queryUrl = buildGoogleSheetQueryUrl(url);
+        const timeoutId = setTimeout(() => {
+          cleanup();
+          reject(new Error('구글 시트 응답 시간 초과'));
+        }, 15000);
+
+        const previousGoogle = window.google;
+        const script = document.createElement('script');
+
+        function cleanup() {
+          clearTimeout(timeoutId);
+          if (script.parentNode) script.parentNode.removeChild(script);
+          if (previousGoogle === undefined) {
+            delete window.google;
+          } else {
+            window.google = previousGoogle;
+          }
+        }
+
+        window.google = window.google || {};
+        window.google.visualization = window.google.visualization || {};
+        window.google.visualization.Query = window.google.visualization.Query || {};
+        window.google.visualization.Query.setResponse = function(response) {
+          try {
+            cleanup();
+            if (response.status === 'error') {
+              reject(new Error(response.errors?.[0]?.detailed_message || response.errors?.[0]?.message || '구글 시트 오류'));
+              return;
+            }
+            resolve(convertGvizToJson(response));
+          } catch (err) {
+            reject(err);
+          }
+        };
+
+        script.onerror = function() {
+          cleanup();
+          reject(new Error('구글 시트 스크립트 로드 실패'));
+        };
+        script.src = queryUrl;
+        document.head.appendChild(script);
+      });
+    }
+
+    function parseMoney(value) {
+      if (value == null || value === '') return 0;
+      if (typeof value === 'number') return value;
+      const cleaned = String(value).replace(/[^\d.-]/g, '');
+      return cleaned ? Number(cleaned) : 0;
+    }
+
+    function parseQty(value) {
+      if (value == null || value === '') return 0;
+      if (typeof value === 'number') return value;
+      const cleaned = String(value).replace(/[^\d.-]/g, '');
+      return cleaned ? Number(cleaned) : 0;
+    }
+
+    function parseMonth(value) {
+      const raw = String(value ?? '').trim();
+      const digits = raw.replace(/\D/g, '');
+      if (digits.length === 4) return '20' + digits.slice(0, 2) + '-' + digits.slice(2, 4);
+      if (digits.length === 6) return digits.slice(0, 4) + '-' + digits.slice(4, 6);
+      return raw || '미지정';
+    }
+
+    function normalizeType(value) {
+      const text = String(value ?? '').trim();
+      if (text.includes('개조')) return '개조';
+      if (text.includes('신규')) return '신규';
+      return '스페어';
+    }
+
+    function normalizeVendor(value) { return String(value ?? '').trim() || '미지정'; }
+
+    function normalizeRows(rows) {
+      return rows.map(row => ({
+        날짜: parseMonth(row['날짜']),
+        기안자: String(row['기안자'] ?? '').trim(),
+        종류: normalizeType(row['종류']),
+        업체명: normalizeVendor(row['업체명']),
+        금액: parseMoney(row['금액']),
+        수량: parseQty(row['수량'])
+      })).filter(row => row.날짜 && row.업체명 && row.금액 > 0);
+    }
+
+    function sumBy(rows, predicate, field) {
+      return rows.filter(predicate).reduce((acc, row) => acc + Number(row[field] || 0), 0);
+    }
+
+    function aggregateVendor(rows, type, includeQty = false) {
+      const filtered = type ? rows.filter(row => row.종류 === type) : rows;
+      const totalAmount = filtered.reduce((acc, row) => acc + row.금액, 0);
+      const map = new Map();
+      filtered.forEach(row => {
+        if (!map.has(row.업체명)) map.set(row.업체명, { name: row.업체명, 금액: 0, 수량: 0 });
+        const item = map.get(row.업체명);
+        item.금액 += row.금액;
+        item.수량 += row.수량;
+      });
+      return Array.from(map.values()).sort((a, b) => b.금액 - a.금액).map(item => ({
+        ...item,
+        비중: totalAmount ? (item.금액 / totalAmount) * 100 : 0,
+        ...(includeQty ? {} : { 수량: undefined })
+      }));
+    }
+
+    function aggregateDetailed(rows, totalMod, totalNew) {
+      const vendors = [...new Set(rows.map(row => row.업체명))];
+      return vendors.map(name => {
+        const modRows = rows.filter(row => row.업체명 === name && row.종류 === '개조');
+        const newRows = rows.filter(row => row.업체명 === name && row.종류 === '신규');
+        const 개조금액 = modRows.reduce((acc, row) => acc + row.금액, 0);
+        const 개조수량 = modRows.reduce((acc, row) => acc + row.수량, 0);
+        const 신규금액 = newRows.reduce((acc, row) => acc + row.금액, 0);
+        const 신규수량 = newRows.reduce((acc, row) => acc + row.수량, 0);
+        return {
+          name, 개조금액, 개조수량, 신규금액, 신규수량,
+          개조비중: totalMod ? (개조금액 / totalMod) * 100 : 0,
+          신규비중: totalNew ? (신규금액 / totalNew) * 100 : 0,
+          합계금액: 개조금액 + 신규금액
+        };
+      }).filter(row => row.개조금액 > 0 || row.신규금액 > 0).sort((a, b) => b.합계금액 - a.합계금액);
+    }
+
+    function aggregateCombined(rows, totalAll) {
+      const vendors = [...new Set(rows.map(row => row.업체명))];
+      return vendors.map(name => {
+        const 개조금액 = rows.filter(row => row.업체명 === name && row.종류 === '개조').reduce((acc, row) => acc + row.금액, 0);
+        const 신규금액 = rows.filter(row => row.업체명 === name && row.종류 === '신규').reduce((acc, row) => acc + row.금액, 0);
+        const 스페어금액 = rows.filter(row => row.업체명 === name && row.종류 === '스페어').reduce((acc, row) => acc + row.금액, 0);
+        const 합계금액 = 개조금액 + 신규금액 + 스페어금액;
+        return {
+          name,
+          개조금액,
+          신규금액,
+          스페어금액,
+          합계금액,
+          비중: totalAll ? (합계금액 / totalAll) * 100 : 0
+        };
+      }).filter(row => row.합계금액 > 0).sort((a, b) => b.합계금액 - a.합계금액);
+    }
+
+    function aggregateModNewForChart(rows) {
+      const vendors = [...new Set(rows.filter(row => row.종류 === '개조' || row.종류 === '신규').map(row => row.업체명))];
+      return vendors.map(name => {
+        const modRows = rows.filter(row => row.업체명 === name && row.종류 === '개조');
+        const newRows = rows.filter(row => row.업체명 === name && row.종류 === '신규');
+        return {
+          name,
+          개조금액: modRows.reduce((acc, row) => acc + row.금액, 0),
+          개조수량: modRows.reduce((acc, row) => acc + row.수량, 0),
+          신규금액: newRows.reduce((acc, row) => acc + row.금액, 0),
+          신규수량: newRows.reduce((acc, row) => acc + row.수량, 0)
+        };
+      }).filter(row => row.개조금액 > 0 || row.신규금액 > 0)
+        .sort((a, b) => (b.개조금액 + b.신규금액) - (a.개조금액 + a.신규금액));
+    }
+
+    function getYearOptions(rows) {
+      return [...new Set(rows.map(row => String(row.날짜).split('-')[0]).filter(Boolean))].sort();
+    }
+
+    function getGloballyFilteredRows(rows) {
+      if (!state.selectedYears.length) return rows;
+      return rows.filter(item => state.selectedYears.includes(String(item.날짜).split('-')[0]));
+    }
+
+    function getMonthlyFilteredRows(rows) {
+      const globallyFiltered = getGloballyFilteredRows(rows);
+      return globallyFiltered.filter(item => {
+        const matchType = state.monthlyType === '전체' || item.종류 === state.monthlyType;
+        return matchType;
+      });
+    }
+
+    function monthlyPivot(rows) {
+      const months = [...new Set(rows.map(row => row.날짜))].sort();
+      const vendors = [...new Set(rows.map(row => row.업체명))].sort((a, b) => a.localeCompare(b, 'ko'));
+      return months.map(month => {
+        const obj = { month };
+        vendors.forEach(v => obj[v] = 0);
+        rows.filter(row => row.날짜 === month).forEach(row => { obj[row.업체명] += row.금액; });
+        return obj;
+      });
+    }
+
+    function createMetricCard(title, value, sub) {
+      return `<div class="card metric"><div class="title">${title}</div><div class="value">${value}</div><div class="sub">${sub}</div></div>`;
+    }
+
+    function renderMetrics(metrics) {
+      metricGrid.innerHTML = [
+        createMetricCard('전체 집행 금액', moneyFmt(metrics.total전체), '개조/신규 + 스페어 합계'),
+        createMetricCard('개조/신규 금액', moneyFmt(metrics.total개조신규), `전체 대비 ${percentFmt(metrics.total전체 ? metrics.total개조신규 / metrics.total전체 * 100 : 0)}`),
+        createMetricCard('스페어 구매 금액', moneyFmt(metrics.total스페어), `전체 대비 ${percentFmt(metrics.total전체 ? metrics.total스페어 / metrics.total전체 * 100 : 0)}`),
+        createMetricCard('개조/신규 제작 수량', `${metrics.total제작수량.toLocaleString('ko-KR')}건`, `개조 ${metrics.total개조수량}건 / 신규 ${metrics.total신규수량}건`)
+      ].join('');
+    }
+
+    function renderSimpleTable(targetId, columns, rows) {
+      const target = document.getElementById(targetId);
+      let html = '<thead><tr>';
+      columns.forEach(col => { html += `<th class="${col.align || 'left'}">${col.label}</th>`; });
+      html += '</tr></thead><tbody>';
+      if (!rows.length) {
+        html += `<tr><td colspan="${columns.length}" class="left">데이터 없음</td></tr>`;
+      } else {
+        rows.forEach(row => {
+          html += '<tr>';
+          columns.forEach(col => { html += `<td class="${col.align || 'left'}">${col.render(row)}</td>`; });
+          html += '</tr>';
+        });
+      }
+      html += '</tbody>';
+      target.innerHTML = html;
+    }
+
+    function renderDetailTable(rows, metrics) {
+      const target = document.getElementById('detailTable');
+      let html = `
+        <thead>
+          <tr>
+            <th class="left" rowspan="2">업체</th>
+            <th class="right" colspan="3">개조</th>
+            <th class="right" colspan="3">신규</th>
+          </tr>
+          <tr>
+            <th class="right">금액</th><th class="right">비중</th><th class="right">수량</th>
+            <th class="right">금액</th><th class="right">비중</th><th class="right">수량</th>
+          </tr>
+        </thead><tbody>`;
+      rows.forEach(row => {
+        html += `
+          <tr>
+            <td class="left">${row.name}</td>
+            <td class="right">${row.개조금액 ? moneyFmt(row.개조금액) : '-'}</td>
+            <td class="right">${row.개조금액 ? percentFmt(row.개조비중) : '-'}</td>
+            <td class="right">${row.개조수량 ? row.개조수량.toLocaleString('ko-KR') + '건' : '-'}</td>
+            <td class="right">${row.신규금액 ? moneyFmt(row.신규금액) : '-'}</td>
+            <td class="right">${row.신규금액 ? percentFmt(row.신규비중) : '-'}</td>
+            <td class="right">${row.신규수량 ? row.신규수량.toLocaleString('ko-KR') + '건' : '-'}</td>
+          </tr>`;
+      });
+      html += `
+        </tbody>
+        <tfoot>
+          <tr>
+            <td class="left"><strong>합계</strong></td>
+            <td class="right"><strong>${moneyFmt(metrics.total개조)}</strong></td>
+            <td class="right"><strong>100.0%</strong></td>
+            <td class="right"><strong>${metrics.total개조수량.toLocaleString('ko-KR')}건</strong></td>
+            <td class="right"><strong>${moneyFmt(metrics.total신규)}</strong></td>
+            <td class="right"><strong>100.0%</strong></td>
+            <td class="right"><strong>${metrics.total신규수량.toLocaleString('ko-KR')}건</strong></td>
+          </tr>
+        </tfoot>`;
+      target.innerHTML = html;
+    }
+
+    function renderMatrixTable(rows, vendors) {
+      const target = document.getElementById('matrixTable');
+      let html = '<thead><tr><th class="left">월</th>';
+      vendors.forEach(v => { html += `<th class="right">${v}</th>`; });
+      html += '</tr></thead><tbody>';
+      rows.forEach(row => {
+        html += `<tr><td class="left">${row.month}</td>`;
+        vendors.forEach(v => { html += `<td class="right">${row[v] ? moneyFmt(row[v]) : '-'}</td>`; });
+        html += '</tr>';
+      });
+      html += '</tbody>';
+      target.innerHTML = html;
+    }
+
+    function aoaToSheetWithWidths(aoa) {
+      const ws = XLSX.utils.aoa_to_sheet(aoa);
+      if (aoa.length > 0) {
+        const widths = aoa[0].map((_, colIdx) => {
+          let maxLen = 10;
+          aoa.forEach(row => {
+            const cell = row[colIdx] == null ? '' : String(row[colIdx]);
+            maxLen = Math.max(maxLen, cell.length + 2);
+          });
+          return { wch: Math.min(maxLen, 40) };
+        });
+        ws['!cols'] = widths;
+      }
+      return ws;
+    }
+
+    function addJsonSheet(workbook, name, rows, headerOrder) {
+      const data = rows.map(row => {
+        const out = {};
+        headerOrder.forEach(key => { out[key] = row[key] ?? ''; });
+        return out;
+      });
+      const ws = XLSX.utils.json_to_sheet(data, { header: headerOrder });
+      ws['!cols'] = headerOrder.map(key => ({ wch: Math.min(Math.max(String(key).length + 2, 12), 24) }));
+      XLSX.utils.book_append_sheet(workbook, ws, name);
+    }
+
+    function buildExportWorkbook() {
+      const wb = XLSX.utils.book_new();
+      const rows = getGloballyFilteredRows(state.rows);
+      const metrics = {
+        total개조: sumBy(rows, row => row.종류 === '개조', '금액'),
+        total신규: sumBy(rows, row => row.종류 === '신규', '금액'),
+        total스페어: sumBy(rows, row => row.종류 === '스페어', '금액'),
+        total개조수량: sumBy(rows, row => row.종류 === '개조', '수량'),
+        total신규수량: sumBy(rows, row => row.종류 === '신규', '수량')
+      };
+      metrics.total개조신규 = metrics.total개조 + metrics.total신규;
+      metrics.total전체 = metrics.total개조신규 + metrics.total스페어;
+      metrics.total제작수량 = metrics.total개조수량 + metrics.total신규수량;
+
+      const modData = aggregateVendor(rows, '개조', true);
+      const newData = aggregateVendor(rows, '신규', true);
+      const prodData = aggregateVendor(rows.filter(row => row.종류 !== '스페어'), undefined, true);
+      const spareData = aggregateVendor(rows, '스페어', false);
+      const detailData = aggregateDetailed(rows, metrics.total개조, metrics.total신규);
+      const combinedData = aggregateCombined(rows, metrics.total전체);
+      const amountQtyChartData = aggregateModNewForChart(rows);
+
+      const filtered = getMonthlyFilteredRows(rows);
+      const matrix = monthlyPivot(filtered);
+      const matrixVendors = [...new Set(filtered.map(item => item.업체명))].sort((a, b) => a.localeCompare(b, 'ko'));
+      const monthlyTotals = [...new Set(filtered.map(r => r.날짜))].sort().map(month => ({
+        월: month,
+        합계금액: filtered.filter(r => r.날짜 === month).reduce((acc, r) => acc + r.금액, 0)
+      }));
+
+      const summaryAoa = [
+        ['제조비용 대시보드 Export'],
+        ['생성일시', new Date().toLocaleString('ko-KR')],
+        ['원본소스', sheetUrlInput.value || fileName.textContent || ''],
+        ['종류 필터', state.monthlyType],
+        ['년도 필터', state.selectedYears.length ? state.selectedYears.join(', ') : '전체'],
+        ['업체 필터', state.selectedVendor],
+        [],
+        ['항목', '값'],
+        ['전체 집행 금액', metrics.total전체],
+        ['개조/신규 금액', metrics.total개조신규],
+        ['스페어 구매 금액', metrics.total스페어],
+        ['개조 금액', metrics.total개조],
+        ['신규 금액', metrics.total신규],
+        ['개조 수량', metrics.total개조수량],
+        ['신규 수량', metrics.total신규수량],
+        ['개조/신규 제작 수량', metrics.total제작수량]
+      ];
+      XLSX.utils.book_append_sheet(wb, aoaToSheetWithWidths(summaryAoa), '요약');
+      addJsonSheet(wb, '원천데이터', rows, ['날짜', '기안자', '종류', '업체명', '금액', '수량']);
+      addJsonSheet(wb, '개조업체요약', modData, ['name', '금액', '비중', '수량']);
+      addJsonSheet(wb, '신규업체요약', newData, ['name', '금액', '비중', '수량']);
+      addJsonSheet(wb, '개조신규업체요약', prodData, ['name', '금액', '비중', '수량']);
+      addJsonSheet(wb, '스페어업체요약', spareData, ['name', '금액', '비중']);
+      addJsonSheet(wb, '업체별전체금액요약', combinedData, ['name', '개조금액', '신규금액', '스페어금액', '합계금액', '비중']);
+      addJsonSheet(wb, '개조신규상세요약', detailData, ['name', '개조금액', '개조비중', '개조수량', '신규금액', '신규비중', '신규수량']);
+      addJsonSheet(wb, '월별합계', monthlyTotals, ['월', '합계금액']);
+
+      const matrixRowsForExport = matrix.map(row => {
+        const out = { 월: row.month };
+        matrixVendors.forEach(vendor => { out[vendor] = row[vendor] || 0; });
+        return out;
+      });
+      addJsonSheet(wb, '월별매트릭스', matrixRowsForExport, ['월', ...matrixVendors]);
+
+      const chartInfoAoa = [
+        ['차트/피벗 안내'],
+        ['이 파일은 대시보드에서 계산된 집계 결과를 엑셀 시트로 내보낸 것입니다.'],
+        ['브라우저 환경 제약으로 웹 차트 이미지를 원본 그대로 엑셀 차트 객체로 넣지는 않았습니다.'],
+        ['대신 차트의 기반 데이터(월별합계, 월별매트릭스, 업체요약)가 모두 포함되어 있어 엑셀에서 바로 차트/피벗 생성이 가능합니다.']
+      ];
+      XLSX.utils.book_append_sheet(wb, aoaToSheetWithWidths(chartInfoAoa), '차트안내');
+      return wb;
+    }
+
+    function exportWorkbook() {
+      if (!state.rows.length) return;
+      const wb = buildExportWorkbook();
+      const safeDate = new Date().toISOString().slice(0, 10);
+      XLSX.writeFile(wb, `제조비용_대시보드_Export_${safeDate}.xlsx`);
+    }
+
+    function destroyChart(key) {
+      if (state.charts[key]) state.charts[key].destroy();
+    }
+
+    function buildChart(key, canvasId, config) {
+      destroyChart(key);
+      state.charts[key] = new Chart(document.getElementById(canvasId), config);
+    }
+
+    function renderPieChart(metrics) {
+      buildChart('pie', 'pieChart', {
+        type: 'doughnut',
+        data: { labels: ['개조/신규', '스페어'], datasets: [{ data: [metrics.total개조신규, metrics.total스페어], backgroundColor: ['#2563eb', '#10b981'] }] },
+        options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { position: 'bottom' } } }
+      });
+    }
+
+    function renderHorizontalBar(key, canvasId, labels, data, color) {
+      buildChart(key, canvasId, {
+        type: 'bar',
+        data: { labels, datasets: [{ data, backgroundColor: color }] },
+        options: {
+          indexAxis: 'y', responsive: true, maintainAspectRatio: false,
+          plugins: { legend: { display: false }, tooltip: { callbacks: { label: ctx => moneyFmt(ctx.raw) } } },
+          scales: { x: { ticks: { callback: value => moneyFmt(value) } } }
+        }
+      });
+    }
+
+    function renderAmountQtyBar(canvasId, labels, modAmounts, newAmounts, modQtys, newQtys) {
+      buildChart('prodQty', canvasId, {
+        type: 'bar',
+        data: {
+          labels,
+          datasets: [
+            {
+              label: '개조 금액',
+              data: modAmounts,
+              backgroundColor: '#f59e0b',
+              qtyData: modQtys
+            },
+            {
+              label: '신규 금액',
+              data: newAmounts,
+              backgroundColor: '#10b981',
+              qtyData: newQtys
+            }
+          ]
+        },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          plugins: {
+            legend: { display: true, position: 'bottom' },
+            tooltip: {
+              callbacks: {
+                label: ctx => {
+                  const qty = ctx.dataset.qtyData?.[ctx.dataIndex] || 0;
+                  return `${ctx.dataset.label}: ${moneyFmt(ctx.raw)} / ${qty}건`;
+                }
+              }
+            },
+            datalabels: {
+              anchor: 'end',
+              align: 'end',
+              offset: 2,
+              color: '#334155',
+              font: { weight: '600', size: 11 },
+              formatter: (value, context) => {
+                const qty = context.dataset.qtyData?.[context.dataIndex] || 0;
+                return qty ? `${qty}건` : '';
+              }
+            }
+          },
+          scales: {
+            y: { ticks: { callback: value => moneyFmt(value) } }
+          }
+        },
+        plugins: [ChartDataLabels]
+      });
+    }
+
+    function renderMonthlyVendorChart(rows) {
+      const filtered = getMonthlyFilteredRows(rows);
+      const pivot = monthlyPivot(filtered);
+      const months = pivot.map(r => r.month);
+      let vendors;
+      if (state.selectedVendor !== '전체') {
+        vendors = [state.selectedVendor];
+      } else {
+        const totals = new Map();
+        filtered.forEach(item => totals.set(item.업체명, (totals.get(item.업체명) || 0) + item.금액));
+        vendors = [...totals.entries()].sort((a, b) => b[1] - a[1]).slice(0, 6).map(([name]) => name);
+      }
+      const datasets = vendors.map((vendor, index) => ({
+        label: vendor,
+        data: pivot.map(r => r[vendor] || 0),
+        backgroundColor: COLORS[index % COLORS.length]
+      }));
+      buildChart('monthlyVendor', 'monthlyVendorChart', {
+        type: 'bar',
+        data: { labels: months, datasets },
+        options: {
+          responsive: true, maintainAspectRatio: false,
+          plugins: { tooltip: { callbacks: { label: ctx => `${ctx.dataset.label}: ${moneyFmt(ctx.raw)}` } }, legend: { position: 'bottom' } },
+          scales: { x: { stacked: true }, y: { stacked: true, ticks: { callback: value => moneyFmt(value) } } }
+        }
+      });
+    }
+
+    function renderMonthlyTotalChart(rows) {
+      const filtered = getMonthlyFilteredRows(rows);
+      const months = [...new Set(filtered.map(r => r.날짜))].sort();
+      const data = months.map(month => filtered.filter(r => r.날짜 === month).reduce((acc, r) => acc + r.금액, 0));
+      buildChart('monthlyTotal', 'monthlyTotalChart', {
+        type: 'line',
+        data: { labels: months, datasets: [{ label: '월별 합계', data, borderColor: '#2563eb', backgroundColor: '#2563eb', tension: 0.25, fill: false }] },
+        options: {
+          responsive: true, maintainAspectRatio: false,
+          plugins: { tooltip: { callbacks: { label: ctx => moneyFmt(ctx.raw) } }, legend: { display: false } },
+          scales: { y: { ticks: { callback: value => moneyFmt(value) } } }
+        }
+      });
+    }
+
+    function renderTypeButtons() {
+      typeButtons.innerHTML = '';
+      TYPE_OPTIONS.forEach(type => {
+        const btn = document.createElement('button');
+        btn.className = 'btn' + (state.monthlyType === type ? ' active' : '');
+        btn.textContent = type;
+        btn.onclick = () => {
+          state.monthlyType = type;
+          state.selectedVendor = '전체';
+          refreshMonthlySection();
+        };
+        typeButtons.appendChild(btn);
+      });
+    }
+
+    function renderGlobalYearFilters() {
+      const years = getYearOptions(state.rows);
+      globalYearCheckboxes.innerHTML = '';
+      if (!years.length) {
+        globalYearFilterCard.classList.add('hidden');
+        return;
+      }
+      globalYearFilterCard.classList.remove('hidden');
+
+      years.forEach(year => {
+        const label = document.createElement('label');
+        label.className = 'year-check-item';
+        const checkbox = document.createElement('input');
+        checkbox.type = 'checkbox';
+        checkbox.value = year;
+        checkbox.checked = state.selectedYears.includes(year);
+        checkbox.onchange = () => {
+          const checkedYears = [...globalYearCheckboxes.querySelectorAll('input[type="checkbox"]:checked')].map(el => el.value).sort();
+          state.selectedYears = checkedYears;
+          state.selectedVendor = '전체';
+          refreshAll();
+        };
+        const span = document.createElement('span');
+        span.textContent = year;
+        label.appendChild(checkbox);
+        label.appendChild(span);
+        globalYearCheckboxes.appendChild(label);
+      });
+    }
+
+    function renderVendorSelect() {
+      const filtered = getMonthlyFilteredRows(state.rows);
+      const vendors = [...new Set(filtered.map(item => item.업체명))].sort((a, b) => a.localeCompare(b, 'ko'));
+      vendorSelect.innerHTML = '';
+      ['전체', ...vendors].forEach(vendor => {
+        const option = document.createElement('option');
+        option.value = vendor;
+        option.textContent = vendor;
+        option.selected = state.selectedVendor === vendor;
+        vendorSelect.appendChild(option);
+      });
+      vendorSelect.onchange = e => {
+        state.selectedVendor = e.target.value;
+        refreshMonthlySection();
+      };
+    }
+
+    function refreshMonthlySection() {
+      renderTypeButtons();
+      renderVendorSelect();
+      renderMonthlyVendorChart(state.rows);
+      renderMonthlyTotalChart(state.rows);
+      const filtered = getMonthlyFilteredRows(state.rows);
+      const matrix = monthlyPivot(filtered);
+      const vendors = [...new Set(filtered.map(item => item.업체명))].sort((a, b) => a.localeCompare(b, 'ko'));
+      renderMatrixTable(matrix, vendors);
+    }
+
+    function refreshAll() {
+      if (!state.rows.length) return;
+      const filteredRows = getGloballyFilteredRows(state.rows);
+      renderDashboard(filteredRows);
+    }
+
+    function renderDashboard(rows) {
+      const metrics = {
+        total개조: sumBy(rows, row => row.종류 === '개조', '금액'),
+        total신규: sumBy(rows, row => row.종류 === '신규', '금액'),
+        total스페어: sumBy(rows, row => row.종류 === '스페어', '금액'),
+        total개조수량: sumBy(rows, row => row.종류 === '개조', '수량'),
+        total신규수량: sumBy(rows, row => row.종류 === '신규', '수량')
+      };
+      metrics.total개조신규 = metrics.total개조 + metrics.total신규;
+      metrics.total전체 = metrics.total개조신규 + metrics.total스페어;
+      metrics.total제작수량 = metrics.total개조수량 + metrics.total신규수량;
+
+      const modData = aggregateVendor(rows, '개조', true);
+      const newData = aggregateVendor(rows, '신규', true);
+      const prodData = aggregateVendor(rows.filter(row => row.종류 !== '스페어'), undefined, true);
+      const spareData = aggregateVendor(rows, '스페어', false);
+      const detailData = aggregateDetailed(rows, metrics.total개조, metrics.total신규);
+      const combinedData = aggregateCombined(rows, metrics.total전체);
+      const amountQtyChartData = aggregateModNewForChart(rows);
+
+      renderMetrics(metrics);
+      renderPieChart(metrics);
+      renderHorizontalBar('prodAmount', 'prodAmountChart', prodData.map(r => r.name), prodData.map(r => r.금액), '#2563eb');
+      renderAmountQtyBar('prodQtyChart', amountQtyChartData.map(r => r.name), amountQtyChartData.map(r => r.개조금액), amountQtyChartData.map(r => r.신규금액), amountQtyChartData.map(r => r.개조수량), amountQtyChartData.map(r => r.신규수량));
+      renderHorizontalBar('spareAmount', 'spareAmountChart', spareData.map(r => r.name), spareData.map(r => r.금액), '#f59e0b');
+
+      renderSimpleTable('modTable', [
+        { label: '업체', render: row => row.name },
+        { label: '금액', align: 'right', render: row => moneyFmt(row.금액) },
+        { label: '비중', align: 'right', render: row => percentFmt(row.비중) },
+        { label: '수량', align: 'right', render: row => row.수량 ? row.수량.toLocaleString('ko-KR') + '건' : '-' }
+      ], modData);
+
+      renderSimpleTable('newTable', [
+        { label: '업체', render: row => row.name },
+        { label: '금액', align: 'right', render: row => moneyFmt(row.금액) },
+        { label: '비중', align: 'right', render: row => percentFmt(row.비중) },
+        { label: '수량', align: 'right', render: row => row.수량 ? row.수량.toLocaleString('ko-KR') + '건' : '-' }
+      ], newData);
+
+      renderSimpleTable('spareTable', [
+        { label: '업체', render: row => row.name },
+        { label: '금액', align: 'right', render: row => moneyFmt(row.금액) },
+        { label: '비중', align: 'right', render: row => percentFmt(row.비중) }
+      ], spareData);
+
+      renderSimpleTable('combinedTable', [
+        { label: '업체', render: row => row.name },
+        { label: '개조', align: 'right', render: row => row.개조금액 ? moneyFmt(row.개조금액) : '-' },
+        { label: '신규', align: 'right', render: row => row.신규금액 ? moneyFmt(row.신규금액) : '-' },
+        { label: '스페어', align: 'right', render: row => row.스페어금액 ? moneyFmt(row.스페어금액) : '-' },
+        { label: '합계', align: 'right', render: row => `<strong>${moneyFmt(row.합계금액)}</strong>` },
+        { label: '비중', align: 'right', render: row => percentFmt(row.비중) }
+      ], combinedData);
+
+      renderDetailTable(detailData, metrics);
+      renderGlobalYearFilters();
+      refreshMonthlySection();
+      exportBtn.disabled = false;
+    }
+
+    
+    async function loadFromGoogleSheet() {
+      const sheetUrl = sheetUrlInput.value.trim();
+      if (!sheetUrl) {
+        errorBox.textContent = '구글 시트 링크를 입력해주세요.';
+        return;
+      }
+
+      try {
+        errorBox.textContent = '';
+        fileName.textContent = '구글 시트 불러오는 중...';
+        const json = await loadGoogleSheetJsonp(sheetUrl);
+        const normalized = normalizeRows(json);
+
+        if (!normalized.length) throw new Error('유효한 데이터가 없습니다.');
+
+        state.rows = normalized;
+        state.selectedYears = [];
+        state.monthlyType = '전체';
+        state.selectedVendor = '전체';
+        emptyState.classList.add('hidden');
+        dashboard.classList.remove('hidden');
+        fileName.textContent = '연결된 구글 시트: ' + sheetUrl;
+        refreshAll();
+      } catch (err) {
+        state.rows = [];
+        exportBtn.disabled = true;
+        dashboard.classList.add('hidden');
+        emptyState.classList.remove('hidden');
+        errorBox.textContent = '구글 시트에서 데이터를 읽지 못했습니다. 일반 공유 링크(/d/.../edit 형식)인지, gid가 올바른지, 그리고 첫 번째 시트에 날짜·기안자·종류·업체명·금액·수량 컬럼이 있는지 확인해주세요.';
+        console.error(err);
+      }
+    }
+
+    loadSheetBtn.addEventListener('click', loadFromGoogleSheet);
+    exportBtn.addEventListener('click', exportWorkbook);
+    window.addEventListener('load', loadFromGoogleSheet);
+
+  </script>
+</body>
+</html>
